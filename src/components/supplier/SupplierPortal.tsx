@@ -16,9 +16,31 @@ import {
   ArrowUpRight,
   Snowflake,
   ShieldAlert,
+  Building2,
+  Landmark,
+  ShieldCheck,
+  CheckCircle2,
+  Smartphone,
+  CreditCard,
 } from 'lucide-react';
 import { useMarketplace } from '../../context/MarketplaceContext';
-import { Product, UnitType } from '../../types';
+import { Product, UnitType, BankAccountDetails, MobileSettlementDetails } from '../../types';
+
+const ZIMBABWE_BANKS = [
+  'Stanbic Bank Zimbabwe',
+  'CABS',
+  'CBZ Bank',
+  'FBC Bank',
+  'Nedbank Zimbabwe',
+  'Ecobank Zimbabwe',
+  'First Capital Bank',
+  'NMB Bank',
+  'BancABC',
+  'Steward Bank',
+  'ZB Bank',
+];
+
+const MOBILE_SETTLEMENT_PROVIDERS = ['EcoCash', 'InnBucks', 'OneMoney', "O'mari"] as const;
 
 export const SupplierPortal: React.FC = () => {
   const {
@@ -36,6 +58,13 @@ export const SupplierPortal: React.FC = () => {
     formatPrice,
     categories,
     showToast,
+    addSupplierBankAccount,
+    deleteSupplierBankAccount,
+    setPrimaryBankAccount,
+    addSupplierMobileWallet,
+    deleteSupplierMobileWallet,
+    setPrimaryMobileWallet,
+    requestSupplierPayoutWithDestination,
   } = useMarketplace();
 
   // If no active supplier is selected, default to first supplier
@@ -44,6 +73,30 @@ export const SupplierPortal: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'inventory' | 'orders' | 'payouts'>('inventory');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+
+  // Bank Registration Modal State
+  const [isAddBankModalOpen, setIsAddBankModalOpen] = useState(false);
+  const [bankName, setBankName] = useState(ZIMBABWE_BANKS[0]);
+  const [bankAccountName, setBankAccountName] = useState(supplier.businessName || '');
+  const [bankAccountNumber, setBankAccountNumber] = useState('');
+  const [bankBranchName, setBankBranchName] = useState('Nelson Mandela Ave, Harare');
+  const [bankBranchCode, setBankBranchCode] = useState('3104');
+  const [bankAccountType, setBankAccountType] = useState<BankAccountDetails['accountType']>('USD Nostro');
+  const [bankSwiftCode, setBankSwiftCode] = useState('SBICZWHA');
+  const [isPrimaryBank, setIsPrimaryBank] = useState(true);
+
+  // Mobile Wallet Registration Modal State
+  const [isAddWalletModalOpen, setIsAddWalletModalOpen] = useState(false);
+  const [walletProvider, setWalletProvider] = useState<MobileSettlementDetails['provider']>('EcoCash');
+  const [walletAccountName, setWalletAccountName] = useState(supplier.contactPerson || '');
+  const [walletNumber, setWalletNumber] = useState(supplier.phone || '+263 7');
+  const [walletType, setWalletType] = useState<MobileSettlementDetails['accountType']>('USD Wallet');
+  const [isPrimaryWallet, setIsPrimaryWallet] = useState(false);
+
+  // Payout Destination State
+  const [payoutMethodType, setPayoutMethodType] = useState<'bank_transfer' | 'mobile_money'>('bank_transfer');
+  const [payoutDestinationId, setPayoutDestinationId] = useState<string>('');
+  const [payoutCurrency, setPayoutCurrency] = useState<'USD' | 'ZiG'>('USD');
 
   // Add/Edit Form states
   const [prodName, setProdName] = useState('');
@@ -170,8 +223,49 @@ export const SupplierPortal: React.FC = () => {
     e.preventDefault();
     const amount = parseFloat(payoutAmount);
     if (!amount || amount <= 0) return;
-    requestSupplierPayout(supplier.id, amount);
+
+    requestSupplierPayoutWithDestination({
+      supplierId: supplier.id,
+      amount,
+      methodType: payoutMethodType,
+      destinationId: payoutDestinationId,
+      currency: payoutCurrency,
+    });
     setPayoutAmount('');
+  };
+
+  const handleRegisterBank = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bankAccountNumber.trim() || !bankAccountName.trim()) return;
+
+    addSupplierBankAccount(supplier.id, {
+      bankName,
+      accountName: bankAccountName,
+      accountNumber: bankAccountNumber,
+      branchName: bankBranchName,
+      branchCode: bankBranchCode,
+      accountType: bankAccountType,
+      swiftCode: bankSwiftCode,
+      isPrimary: isPrimaryBank,
+    });
+
+    setIsAddBankModalOpen(false);
+    setBankAccountNumber('');
+  };
+
+  const handleRegisterWallet = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!walletNumber.trim()) return;
+
+    addSupplierMobileWallet(supplier.id, {
+      provider: walletProvider,
+      accountName: walletAccountName || supplier.contactPerson,
+      phoneNumberOrCode: walletNumber,
+      accountType: walletType,
+      isPrimary: isPrimaryWallet,
+    });
+
+    setIsAddWalletModalOpen(false);
   };
 
   return (
@@ -552,64 +646,522 @@ export const SupplierPortal: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 3: PAYOUTS */}
+        {/* TAB 3: PAYOUTS & BANKING DETAILS */}
         {activeTab === 'payouts' && (
-          <div className="max-w-2xl bg-white rounded-xl border border-stone-200 p-6 shadow-xs space-y-6 text-xs">
-            <div>
-              <h3 className="text-base font-bold text-stone-900">Producer Settlement & Payouts</h3>
-              <p className="text-xs text-stone-500">
-                MurimiDirect transfers directly to your EcoCash Merchant account or RTGS/USD Nostro bank within 24 hours of fulfillment.
-              </p>
-            </div>
-
-            <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-200 flex items-center justify-between">
-              <div>
-                <span className="text-[11px] font-bold text-emerald-950 uppercase tracking-wider block">
-                  Available for Immediate Settlement:
+          <div className="space-y-6">
+            {/* Top Balances & Metrics */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="bg-white rounded-xl border border-stone-200 p-5 shadow-xs">
+                <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider block mb-1">
+                  Settlement Balance Available
                 </span>
-                <span className="text-2xl font-extrabold text-emerald-900 tabular-nums">
+                <div className="text-3xl font-extrabold text-emerald-800 tabular-nums">
                   {formatPrice(supplier.payoutBalance)}
-                </span>
+                </div>
+                <p className="text-[11px] text-stone-400 mt-1">
+                  Net earnings accumulated from confirmed farm dispatches.
+                </p>
               </div>
-              <span className="text-xs text-emerald-800">
-                EcoCash: <strong>{supplier.ecocashNumber || '+263 77...'}</strong>
-              </span>
+
+              <div className="bg-white rounded-xl border border-stone-200 p-5 shadow-xs">
+                <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider block mb-1">
+                  In Clearing / Processing
+                </span>
+                <div className="text-3xl font-extrabold text-stone-700 tabular-nums">
+                  {formatPrice(
+                    (supplier.payoutHistory || [])
+                      .filter((p) => p.status === 'pending_approval' || p.status === 'processing')
+                      .reduce((sum, p) => sum + p.amount, 0)
+                  )}
+                </div>
+                <p className="text-[11px] text-stone-400 mt-1">
+                  Payouts requested awaiting RTGS/ZIPIT bank clearing.
+                </p>
+              </div>
+
+              <div className="bg-white rounded-xl border border-stone-200 p-5 shadow-xs">
+                <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider block mb-1">
+                  Lifetime Settled to Farm
+                </span>
+                <div className="text-3xl font-extrabold text-stone-900 tabular-nums">
+                  {formatPrice(
+                    (supplier.payoutHistory || [])
+                      .filter((p) => p.status === 'disbursed')
+                      .reduce((sum, p) => sum + p.amount, 0)
+                  )}
+                </div>
+                <p className="text-[11px] text-stone-400 mt-1">
+                  Total revenue safely paid directly into producer accounts.
+                </p>
+              </div>
             </div>
 
-            <form onSubmit={handlePayoutSubmit} className="space-y-4">
-              <div>
-                <label className="block text-[11px] font-semibold text-stone-700 mb-1">
-                  Amount to Withdraw (USD):
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="number"
-                    step="0.01"
-                    max={supplier.payoutBalance}
-                    value={payoutAmount}
-                    onChange={(e) => setPayoutAmount(e.target.value)}
-                    placeholder={`Max ${supplier.payoutBalance.toFixed(2)}`}
-                    className="flex-1 text-sm px-3 py-2 border border-stone-200 rounded-lg focus:outline-none focus:border-emerald-700"
-                  />
+            {/* Split Grid: Banking Accounts & Mobile Money */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Card 1: Registered Commercial Bank Accounts */}
+              <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-800 flex items-center justify-center">
+                      <Landmark className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-sm text-stone-900">Commercial Bank Accounts</h3>
+                      <p className="text-[11px] text-stone-500">
+                        USD Nostro & ZiG Local accounts in Zimbabwe
+                      </p>
+                    </div>
+                  </div>
                   <button
-                    type="button"
-                    onClick={() => setPayoutAmount(supplier.payoutBalance.toString())}
-                    className="px-3 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg font-semibold text-xs"
+                    onClick={() => {
+                      setBankAccountName(supplier.businessName || '');
+                      setIsAddBankModalOpen(true);
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-semibold cursor-pointer shadow-xs"
                   >
-                    Max
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Bank</span>
                   </button>
+                </div>
+
+                <div className="space-y-3">
+                  {!supplier.registeredBankAccounts || supplier.registeredBankAccounts.length === 0 ? (
+                    <div className="p-6 text-center border border-dashed border-stone-200 rounded-xl bg-stone-50 text-stone-500 text-xs">
+                      <Building2 className="w-8 h-8 mx-auto mb-2 text-stone-400" />
+                      <p className="font-semibold text-stone-700">No Commercial Bank Accounts Registered</p>
+                      <p className="text-[11px] mt-0.5">
+                        Add a Stanbic, CABS, CBZ, or FBC account to receive RTGS, ZIPIT, and USD Nostro wires.
+                      </p>
+                    </div>
+                  ) : (
+                    supplier.registeredBankAccounts.map((acc) => (
+                      <div
+                        key={acc.id}
+                        className={`p-4 rounded-xl border transition-all ${
+                          acc.isPrimary
+                            ? 'border-emerald-700 bg-emerald-50/40'
+                            : 'border-stone-200 bg-white hover:border-stone-300'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-stone-900 text-xs">{acc.bankName}</span>
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                  acc.accountType === 'USD Nostro'
+                                    ? 'bg-emerald-100 text-emerald-900'
+                                    : 'bg-blue-100 text-blue-900'
+                                }`}
+                              >
+                                {acc.accountType}
+                              </span>
+                              {acc.isPrimary && (
+                                <span className="text-[10px] font-bold bg-emerald-800 text-white px-1.5 py-0.5 rounded">
+                                  Default
+                                </span>
+                              )}
+                              {acc.verified && (
+                                <span className="flex items-center gap-0.5 text-[10px] font-medium text-emerald-700">
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  <span>Verified</span>
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-1 text-xs text-stone-700 font-mono tracking-wider">
+                              •••• •••• {acc.accountNumber.slice(-4)}
+                            </div>
+                            <div className="text-[11px] text-stone-500 mt-1">
+                              <span>{acc.accountName}</span> · <span>{acc.branchName}</span> (Code: {acc.branchCode})
+                            </div>
+                            {acc.swiftCode && (
+                              <div className="text-[10px] text-stone-400 mt-0.5">
+                                SWIFT: {acc.swiftCode}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            {!acc.isPrimary && (
+                              <button
+                                onClick={() => setPrimaryBankAccount(supplier.id, acc.id)}
+                                className="px-2 py-1 text-[11px] font-medium text-stone-600 hover:text-emerald-800 hover:bg-emerald-50 rounded cursor-pointer"
+                              >
+                                Set Default
+                              </button>
+                            )}
+                            <button
+                              onClick={() => deleteSupplierBankAccount(supplier.id, acc.id)}
+                              className="p-1.5 text-stone-400 hover:text-rose-600 rounded hover:bg-rose-50 cursor-pointer"
+                              title="Remove account"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={!payoutAmount || parseFloat(payoutAmount) <= 0 || parseFloat(payoutAmount) > supplier.payoutBalance}
-                className="w-full py-3 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
-              >
-                <DollarSign className="w-4 h-4" />
-                <span>Request EcoCash Settlement Transfer</span>
-              </button>
-            </form>
+              {/* Card 2: Registered Mobile Money Settlement Wallets */}
+              <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-800 flex items-center justify-center">
+                      <Smartphone className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-sm text-stone-900">Mobile Money Wallets</h3>
+                      <p className="text-[11px] text-stone-500">
+                        Instant merchant settlements (EcoCash, InnBucks, OneMoney)
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setWalletAccountName(supplier.contactPerson || '');
+                      setIsAddWalletModalOpen(true);
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-semibold cursor-pointer shadow-xs"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Wallet</span>
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {(!supplier.registeredMobileWallets || supplier.registeredMobileWallets.length === 0) && (
+                    <div className="p-4 rounded-xl border border-stone-200 bg-stone-50 text-xs">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-stone-900">EcoCash Primary</span>
+                            <span className="text-[10px] font-bold bg-emerald-100 text-emerald-900 px-1.5 py-0.5 rounded">
+                              Default Mobile
+                            </span>
+                          </div>
+                          <div className="text-xs text-stone-700 font-mono mt-1">
+                            {supplier.ecocashNumber || '+263 77 000 0000'}
+                          </div>
+                          <div className="text-[11px] text-stone-500 mt-0.5">
+                            {supplier.contactPerson} · EcoCash USD / ZiG
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {supplier.registeredMobileWallets?.map((wal) => (
+                    <div
+                      key={wal.id}
+                      className={`p-4 rounded-xl border transition-all ${
+                        wal.isPrimary
+                          ? 'border-emerald-700 bg-emerald-50/40'
+                          : 'border-stone-200 bg-white hover:border-stone-300'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-stone-900 text-xs">{wal.provider}</span>
+                            <span className="text-[10px] font-bold bg-stone-100 text-stone-800 px-1.5 py-0.5 rounded">
+                              {wal.accountType}
+                            </span>
+                            {wal.isPrimary && (
+                              <span className="text-[10px] font-bold bg-emerald-800 text-white px-1.5 py-0.5 rounded">
+                                Default
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1 text-xs text-stone-700 font-mono">
+                            {wal.phoneNumberOrCode}
+                          </div>
+                          <div className="text-[11px] text-stone-500 mt-0.5">
+                            {wal.accountName}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          {!wal.isPrimary && (
+                            <button
+                              onClick={() => setPrimaryMobileWallet(supplier.id, wal.id)}
+                              className="px-2 py-1 text-[11px] font-medium text-stone-600 hover:text-emerald-800 hover:bg-emerald-50 rounded cursor-pointer"
+                            >
+                              Set Default
+                            </button>
+                          )}
+                          <button
+                            onClick={() => deleteSupplierMobileWallet(supplier.id, wal.id)}
+                            className="p-1.5 text-stone-400 hover:text-rose-600 rounded hover:bg-rose-50 cursor-pointer"
+                            title="Remove wallet"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Request Settlement Transfer Form */}
+            <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs space-y-5">
+              <div>
+                <h3 className="text-base font-bold text-stone-900">Initiate Settlement Withdrawal</h3>
+                <p className="text-xs text-stone-500">
+                  Select your verified commercial bank account or mobile money channel to receive accumulated earnings.
+                </p>
+              </div>
+
+              <form onSubmit={handlePayoutSubmit} className="space-y-4">
+                {/* Method Selector */}
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-700 mb-2">
+                    Settlement Channel:
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setPayoutMethodType('bank_transfer')}
+                      className={`p-3.5 rounded-xl border text-left flex items-start gap-3 transition-colors cursor-pointer ${
+                        payoutMethodType === 'bank_transfer'
+                          ? 'border-emerald-700 bg-emerald-50/60 ring-2 ring-emerald-700/20'
+                          : 'border-stone-200 bg-stone-50 hover:border-stone-300'
+                      }`}
+                    >
+                      <div className="w-7 h-7 rounded-lg bg-emerald-800 text-white flex items-center justify-center shrink-0">
+                        <Landmark className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="font-bold text-xs text-stone-900 block">
+                          Bank Wire (USD Nostro / RTGS / ZIPIT)
+                        </span>
+                        <span className="text-[11px] text-stone-500">
+                          Stanbic, CABS, CBZ, FBC · Batch cleared within 24h
+                        </span>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPayoutMethodType('mobile_money')}
+                      className={`p-3.5 rounded-xl border text-left flex items-start gap-3 transition-colors cursor-pointer ${
+                        payoutMethodType === 'mobile_money'
+                          ? 'border-emerald-700 bg-emerald-50/60 ring-2 ring-emerald-700/20'
+                          : 'border-stone-200 bg-stone-50 hover:border-stone-300'
+                      }`}
+                    >
+                      <div className="w-7 h-7 rounded-lg bg-emerald-800 text-white flex items-center justify-center shrink-0">
+                        <Smartphone className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="font-bold text-xs text-stone-900 block">
+                          Mobile Money (EcoCash / InnBucks)
+                        </span>
+                        <span className="text-[11px] text-stone-500">
+                          Instant peer-to-merchant wallet transfer
+                        </span>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {/* Destination Dropdown */}
+                  <div className="md:col-span-2">
+                    <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                      Payout Destination:
+                    </label>
+                    {payoutMethodType === 'bank_transfer' ? (
+                      supplier.registeredBankAccounts && supplier.registeredBankAccounts.length > 0 ? (
+                        <select
+                          value={payoutDestinationId}
+                          onChange={(e) => setPayoutDestinationId(e.target.value)}
+                          className="w-full px-3 py-2 text-xs rounded-lg border border-stone-200 bg-white focus:outline-none focus:border-emerald-700"
+                        >
+                          <option value="">Choose registered bank account...</option>
+                          {supplier.registeredBankAccounts.map((acc) => (
+                            <option key={acc.id} value={acc.id}>
+                              {acc.bankName} - {acc.accountType} (•••• {acc.accountNumber.slice(-4)}) - {acc.accountName}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 flex items-center justify-between">
+                          <span>No bank account registered yet.</span>
+                          <button
+                            type="button"
+                            onClick={() => setIsAddBankModalOpen(true)}
+                            className="font-bold underline cursor-pointer"
+                          >
+                            Add Bank Now
+                          </button>
+                        </div>
+                      )
+                    ) : (
+                      <select
+                        value={payoutDestinationId}
+                        onChange={(e) => setPayoutDestinationId(e.target.value)}
+                        className="w-full px-3 py-2 text-xs rounded-lg border border-stone-200 bg-white focus:outline-none focus:border-emerald-700"
+                      >
+                        <option value="">Default EcoCash ({supplier.ecocashNumber})</option>
+                        {supplier.registeredMobileWallets?.map((wal) => (
+                          <option key={wal.id} value={wal.id}>
+                            {wal.provider} ({wal.phoneNumberOrCode}) - {wal.accountName} - {wal.accountType}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+
+                  {/* Currency */}
+                  <div>
+                    <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                      Currency:
+                    </label>
+                    <select
+                      value={payoutCurrency}
+                      onChange={(e) => setPayoutCurrency(e.target.value as any)}
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-stone-200 bg-white focus:outline-none focus:border-emerald-700"
+                    >
+                      <option value="USD">USD (United States Dollar)</option>
+                      <option value="ZiG">ZiG (Zimbabwe Gold)</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Amount */}
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                    Settlement Amount ({payoutCurrency}):
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      step="0.01"
+                      max={supplier.payoutBalance}
+                      value={payoutAmount}
+                      onChange={(e) => setPayoutAmount(e.target.value)}
+                      placeholder={`Available: ${formatPrice(supplier.payoutBalance)}`}
+                      className="flex-1 text-xs px-3 py-2 border border-stone-200 rounded-lg focus:outline-none focus:border-emerald-700"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setPayoutAmount(supplier.payoutBalance.toString())}
+                      className="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg font-bold text-xs cursor-pointer"
+                    >
+                      Max
+                    </button>
+                  </div>
+                </div>
+
+                <div className="pt-2">
+                  <button
+                    type="submit"
+                    disabled={
+                      !payoutAmount ||
+                      parseFloat(payoutAmount) <= 0 ||
+                      parseFloat(payoutAmount) > supplier.payoutBalance
+                    }
+                    className="w-full py-3 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+                  >
+                    <DollarSign className="w-4 h-4" />
+                    <span>
+                      Submit Settlement Transfer Request (
+                      {payoutAmount ? formatPrice(parseFloat(payoutAmount)) : '$0.00'})
+                    </span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            {/* Card 4: Settlement Audit History Table */}
+            <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-xs space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+                <div>
+                  <h3 className="font-bold text-sm text-stone-900">Settlement Payout History</h3>
+                  <p className="text-[11px] text-stone-500">
+                    Comprehensive audit trail of past withdrawals and bank clearing receipts
+                  </p>
+                </div>
+                <span className="text-xs font-semibold text-stone-500">
+                  {supplier.payoutHistory?.length || 0} Transfers
+                </span>
+              </div>
+
+              {!supplier.payoutHistory || supplier.payoutHistory.length === 0 ? (
+                <div className="py-8 text-center text-xs text-stone-400">
+                  No settlement payout requests recorded yet.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-stone-200 text-stone-500 text-[10px] uppercase font-bold tracking-wider">
+                        <th className="py-2.5 px-3">Reference / ID</th>
+                        <th className="py-2.5 px-3">Requested Date</th>
+                        <th className="py-2.5 px-3">Settlement Destination</th>
+                        <th className="py-2.5 px-3">Amount</th>
+                        <th className="py-2.5 px-3">Status</th>
+                        <th className="py-2.5 px-3">Clearing Code</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-stone-100">
+                      {supplier.payoutHistory.map((po) => (
+                        <tr key={po.id} className="hover:bg-stone-50/50">
+                          <td className="py-3 px-3 font-mono font-bold text-stone-900">{po.id}</td>
+                          <td className="py-3 px-3 text-stone-500">
+                            {new Date(po.requestedAt).toLocaleDateString('en-GB', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </td>
+                          <td className="py-3 px-3">
+                            <div className="font-medium text-stone-800">{po.destinationSummary || po.destinationLabel}</div>
+                            <span className="text-[10px] text-stone-400 uppercase tracking-wide">
+                              {po.methodType === 'bank_transfer' ? 'Bank Wire' : 'Mobile Money'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 font-bold text-stone-900 tabular-nums">
+                            {formatPrice(po.amount)}
+                          </td>
+                          <td className="py-3 px-3">
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full inline-block ${
+                                po.status === 'disbursed'
+                                  ? 'bg-emerald-100 text-emerald-900'
+                                  : po.status === 'processing'
+                                  ? 'bg-blue-100 text-blue-900'
+                                  : po.status === 'failed' || (po.status as string) === 'rejected'
+                                  ? 'bg-rose-100 text-rose-900'
+                                  : 'bg-amber-100 text-amber-900'
+                              }`}
+                            >
+                              {po.status === 'disbursed'
+                                ? 'Disbursed / Settled'
+                                : po.status === 'processing'
+                                ? 'Clearing with Bank'
+                                : po.status === 'failed' || (po.status as string) === 'rejected'
+                                ? 'Failed / Rejected'
+                                : 'Pending Verification'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 text-[11px] font-mono text-stone-500">
+                            {po.adminDisbursementReference || '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -747,6 +1299,296 @@ export const SupplierPortal: React.FC = () => {
                   className="w-full py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg font-bold text-xs cursor-pointer shadow-xs"
                 >
                   {editingProduct ? 'Save Updates' : 'Publish Listing'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add Bank Account Modal */}
+      {isAddBankModalOpen && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-stone-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
+          <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-stone-200 overflow-hidden my-6 animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-4 sm:p-5 border-b border-stone-200 flex items-center justify-between bg-stone-50">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-emerald-800 text-white flex items-center justify-center">
+                  <Landmark className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-stone-900">Register Commercial Bank Account</h3>
+                  <p className="text-[11px] text-stone-500">
+                    Receive RTGS, ZIPIT, and USD Nostro payouts directly from MurimiDirect
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsAddBankModalOpen(false)}
+                className="p-1.5 text-stone-400 hover:text-stone-700 rounded-lg hover:bg-stone-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleRegisterBank} className="p-4 sm:p-6 space-y-4 text-xs">
+              <div>
+                <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                  Commercial Bank (Zimbabwe)
+                </label>
+                <select
+                  value={bankName}
+                  onChange={(e) => setBankName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-stone-200 bg-white focus:outline-none focus:border-emerald-700"
+                >
+                  {ZIMBABWE_BANKS.map((b) => (
+                    <option key={b} value={b}>
+                      {b}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                    Account Holder / Farm Entity
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={bankAccountName}
+                    onChange={(e) => setBankAccountName(e.target.value)}
+                    placeholder="e.g. Goromonzi Valley Farms Ltd"
+                    className="w-full px-3 py-2 rounded-lg border border-stone-200 focus:outline-none focus:border-emerald-700"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                    Account Number
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={bankAccountNumber}
+                    onChange={(e) => setBankAccountNumber(e.target.value)}
+                    placeholder="e.g. 0240089281001"
+                    className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono focus:outline-none focus:border-emerald-700"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                    Branch Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={bankBranchName}
+                    onChange={(e) => setBankBranchName(e.target.value)}
+                    placeholder="e.g. Nelson Mandela Ave"
+                    className="w-full px-3 py-2 rounded-lg border border-stone-200 focus:outline-none focus:border-emerald-700"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                    Branch Code
+                  </label>
+                  <input
+                    type="text"
+                    value={bankBranchCode}
+                    onChange={(e) => setBankBranchCode(e.target.value)}
+                    placeholder="e.g. 3104"
+                    className="w-full px-3 py-2 rounded-lg border border-stone-200 focus:outline-none focus:border-emerald-700"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                    Account Currency Type
+                  </label>
+                  <select
+                    value={bankAccountType}
+                    onChange={(e) => setBankAccountType(e.target.value as any)}
+                    className="w-full px-3 py-2 rounded-lg border border-stone-200 bg-white focus:outline-none focus:border-emerald-700"
+                  >
+                    <option value="USD Nostro">USD Nostro (Foreign Currency)</option>
+                    <option value="ZiG Local">ZiG Local (Domestic)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                  SWIFT / BIC Code (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={bankSwiftCode}
+                  onChange={(e) => setBankSwiftCode(e.target.value)}
+                  placeholder="e.g. SBICZWHA"
+                  className="w-full px-3 py-2 rounded-lg border border-stone-200 uppercase font-mono focus:outline-none focus:border-emerald-700"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 p-3 bg-stone-50 rounded-xl border border-stone-200">
+                <input
+                  type="checkbox"
+                  id="primaryBankCheck"
+                  checked={isPrimaryBank}
+                  onChange={(e) => setIsPrimaryBank(e.target.checked)}
+                  className="rounded text-emerald-800"
+                />
+                <label htmlFor="primaryBankCheck" className="text-xs text-stone-700 cursor-pointer font-medium">
+                  Set as default primary settlement account for wire transfers
+                </label>
+              </div>
+
+              <div className="p-3 bg-emerald-50/70 rounded-xl border border-emerald-200/80 text-[11px] text-emerald-950 flex items-start gap-2">
+                <ShieldCheck className="w-4 h-4 text-emerald-800 shrink-0 mt-0.5" />
+                <p>
+                  MurimiDirect processes bank settlements through the Reserve Bank of Zimbabwe Automated Clearing House (ACH) and ZIPIT instant switch. USD Nostro disbursements are segregated from domestic ZiG accounts.
+                </p>
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddBankModalOpen(false)}
+                  className="px-4 py-2 border border-stone-200 hover:bg-stone-100 text-stone-700 rounded-lg font-semibold text-xs cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg font-bold text-xs cursor-pointer shadow-xs"
+                >
+                  Save & Verify Bank Account
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add Mobile Wallet Modal */}
+      {isAddWalletModalOpen && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-stone-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
+          <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-stone-200 overflow-hidden my-6 animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-4 sm:p-5 border-b border-stone-200 flex items-center justify-between bg-stone-50">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-emerald-800 text-white flex items-center justify-center">
+                  <Smartphone className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-stone-900">Add Mobile Settlement Wallet</h3>
+                  <p className="text-[11px] text-stone-500">
+                    Instant peer-to-merchant payouts across Zimbabwe mobile networks
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsAddWalletModalOpen(false)}
+                className="p-1.5 text-stone-400 hover:text-stone-700 rounded-lg hover:bg-stone-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleRegisterWallet} className="p-4 sm:p-6 space-y-4 text-xs">
+              <div>
+                <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                  Mobile Money Provider
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {MOBILE_SETTLEMENT_PROVIDERS.map((prov) => (
+                    <button
+                      key={prov}
+                      type="button"
+                      onClick={() => setWalletProvider(prov)}
+                      className={`p-2.5 rounded-lg border text-left font-bold text-xs cursor-pointer transition-colors ${
+                        walletProvider === prov
+                          ? 'border-emerald-700 bg-emerald-50 text-emerald-950'
+                          : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                      }`}
+                    >
+                      {prov}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                  Registered Account Holder Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={walletAccountName}
+                  onChange={(e) => setWalletAccountName(e.target.value)}
+                  placeholder="e.g. Farai Nyoni"
+                  className="w-full px-3 py-2 rounded-lg border border-stone-200 focus:outline-none focus:border-emerald-700"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                  Mobile Number / Merchant Code
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={walletNumber}
+                  onChange={(e) => setWalletNumber(e.target.value)}
+                  placeholder="e.g. +263 77 234 5678"
+                  className="w-full px-3 py-2 rounded-lg border border-stone-200 font-mono focus:outline-none focus:border-emerald-700"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                  Wallet Currency Profile
+                </label>
+                <select
+                  value={walletType}
+                  onChange={(e) => setWalletType(e.target.value as any)}
+                  className="w-full px-3 py-2 rounded-lg border border-stone-200 bg-white focus:outline-none focus:border-emerald-700"
+                >
+                  <option value="USD Wallet">USD Mobile Wallet</option>
+                  <option value="ZiG Wallet">ZiG Mobile Wallet</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-2 p-3 bg-stone-50 rounded-xl border border-stone-200">
+                <input
+                  type="checkbox"
+                  id="primaryWalletCheck"
+                  checked={isPrimaryWallet}
+                  onChange={(e) => setIsPrimaryWallet(e.target.checked)}
+                  className="rounded text-emerald-800"
+                />
+                <label htmlFor="primaryWalletCheck" className="text-xs text-stone-700 cursor-pointer font-medium">
+                  Set as default primary mobile wallet
+                </label>
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddWalletModalOpen(false)}
+                  className="px-4 py-2 border border-stone-200 hover:bg-stone-100 text-stone-700 rounded-lg font-semibold text-xs cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg font-bold text-xs cursor-pointer shadow-xs"
+                >
+                  Save Mobile Wallet
                 </button>
               </div>
             </form>

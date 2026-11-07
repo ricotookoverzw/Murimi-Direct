@@ -71,6 +71,36 @@ interface MarketplaceContextType {
   toasts: Toast[];
   showToast: (message: string, type?: Toast['type']) => void;
 
+  // Banking & Multi-Channel Settlements
+  addSupplierBankAccount: (supplierId: string, data: any) => void;
+  deleteSupplierBankAccount: (supplierId: string, accountId: string) => void;
+  setPrimaryBankAccount: (supplierId: string, accountId: string) => void;
+  addSupplierMobileWallet: (supplierId: string, data: any) => void;
+  deleteSupplierMobileWallet: (supplierId: string, walletId: string) => void;
+  setPrimaryMobileWallet: (supplierId: string, walletId: string) => void;
+  requestSupplierPayoutWithDestination: (params: Parameters<typeof marketplaceStore.requestSupplierPayoutWithDestination>[0]) => boolean;
+  disburseSupplierPayout: (payoutId: string, adminNote?: string) => void;
+  allPayouts: import('../types').PayoutRecord[];
+
+  // Inventory Management & Stock Control
+  storageLocations: import('../types').StorageLocation[];
+  stockBatches: import('../types').StockBatch[];
+  stockMovements: import('../types').StockMovement[];
+  wastageRecords: import('../types').WastageRecord[];
+  stockReturns: import('../types').StockReturnRecord[];
+  stocktakes: import('../types').StocktakeRecord[];
+  inventoryRole: import('../types').InventoryRole;
+  setInventoryRole: (role: import('../types').InventoryRole) => void;
+  receiveStock: (input: Parameters<typeof marketplaceStore.receiveStock>[0]) => ReturnType<typeof marketplaceStore.receiveStock>;
+  dispatchStock: (input: Parameters<typeof marketplaceStore.dispatchStock>[0]) => ReturnType<typeof marketplaceStore.dispatchStock>;
+  recordWastage: (input: Parameters<typeof marketplaceStore.recordWastage>[0]) => ReturnType<typeof marketplaceStore.recordWastage>;
+  approveWastage: (wastageId: string, adminName: string) => boolean;
+  transferStock: (input: Parameters<typeof marketplaceStore.transferStock>[0]) => ReturnType<typeof marketplaceStore.transferStock>;
+  recordStockReturn: (input: Parameters<typeof marketplaceStore.recordStockReturn>[0]) => ReturnType<typeof marketplaceStore.recordStockReturn>;
+  submitStocktake: (input: Parameters<typeof marketplaceStore.submitStocktake>[0]) => ReturnType<typeof marketplaceStore.submitStocktake>;
+  reverseStockMovement: (movementId: string, reason: string, employee: string) => ReturnType<typeof marketplaceStore.reverseStockMovement>;
+  quarantineBatch: (batchId: string, isQuarantined: boolean, reason?: string) => boolean;
+
   // Store action triggers
   createOrder: (orderData: Parameters<typeof marketplaceStore.createOrder>[0]) => Order;
   updateOrderStatus: (orderId: string, status: any, note?: string) => void;
@@ -326,6 +356,106 @@ export const MarketplaceProvider: React.FC<{ children: ReactNode }> = ({ childre
           }
           return ok;
         },
+        allPayouts: marketplaceStore.getAllPayouts(),
+        addSupplierBankAccount: (supplierId, data) => {
+          const bank = marketplaceStore.addSupplierBankAccount(supplierId, data);
+          if (bank) {
+            showToast(`Registered ${bank.bankName} (${bank.accountType})`);
+          }
+        },
+        deleteSupplierBankAccount: (supplierId, accountId) => {
+          marketplaceStore.deleteSupplierBankAccount(supplierId, accountId);
+          showToast('Bank account removed');
+        },
+        setPrimaryBankAccount: (supplierId, accountId) => {
+          marketplaceStore.setPrimaryBankAccount(supplierId, accountId);
+          showToast('Primary bank settlement account updated');
+        },
+        addSupplierMobileWallet: (supplierId, data) => {
+          const wallet = marketplaceStore.addSupplierMobileWallet(supplierId, data);
+          if (wallet) {
+            showToast(`Added ${wallet.provider} wallet`);
+          }
+        },
+        deleteSupplierMobileWallet: (supplierId, walletId) => {
+          marketplaceStore.deleteSupplierMobileWallet(supplierId, walletId);
+          showToast('Mobile wallet removed');
+        },
+        setPrimaryMobileWallet: (supplierId, walletId) => {
+          marketplaceStore.setPrimaryMobileWallet(supplierId, walletId);
+          showToast('Primary mobile settlement updated');
+        },
+        requestSupplierPayoutWithDestination: (params) => {
+          const res = marketplaceStore.requestSupplierPayoutWithDestination(params);
+          if (res.success) {
+            showToast(res.message, 'success');
+          } else {
+            showToast(res.message, 'error');
+          }
+          return res.success;
+        },
+        disburseSupplierPayout: (payoutId, adminNote) => {
+          const ok = marketplaceStore.disburseSupplierPayout(payoutId, adminNote);
+          if (ok) {
+            showToast('Disbursement approved and recorded');
+          }
+        },
+
+        // Inventory Control & Stock Management
+        storageLocations: state.storageLocations || [],
+        stockBatches: state.stockBatches || [],
+        stockMovements: state.stockMovements || [],
+        wastageRecords: state.wastageRecords || [],
+        stockReturns: state.stockReturns || [],
+        stocktakes: state.stocktakes || [],
+        inventoryRole: state.inventoryRole || 'admin',
+        setInventoryRole: (role) => marketplaceStore.setInventoryRole(role),
+        receiveStock: (input) => {
+          const res = marketplaceStore.receiveStock(input);
+          showToast(res.message, res.success ? 'success' : 'error');
+          return res;
+        },
+        dispatchStock: (input) => {
+          const res = marketplaceStore.dispatchStock(input);
+          showToast(res.message, res.success ? 'success' : 'error');
+          return res;
+        },
+        recordWastage: (input) => {
+          const res = marketplaceStore.recordWastage(input);
+          showToast(res.message, res.success ? 'success' : 'error');
+          return res;
+        },
+        approveWastage: (wastageId, adminName) => {
+          const ok = marketplaceStore.approveWastage(wastageId, adminName);
+          if (ok) showToast('Wastage write-off approved by admin', 'success');
+          return ok;
+        },
+        transferStock: (input) => {
+          const res = marketplaceStore.transferStock(input);
+          showToast(res.message, res.success ? 'success' : 'error');
+          return res;
+        },
+        recordStockReturn: (input) => {
+          const res = marketplaceStore.recordStockReturn(input);
+          showToast(res.message, res.success ? 'success' : 'error');
+          return res;
+        },
+        submitStocktake: (input) => {
+          const res = marketplaceStore.submitStocktake(input);
+          showToast(res.message, res.success ? 'success' : 'error');
+          return res;
+        },
+        reverseStockMovement: (movementId, reason, employee) => {
+          const res = marketplaceStore.reverseStockMovement(movementId, reason, employee);
+          showToast(res.message, res.success ? 'success' : 'error');
+          return res;
+        },
+        quarantineBatch: (batchId, isQuarantined, reason) => {
+          const ok = marketplaceStore.quarantineBatch(batchId, isQuarantined, reason);
+          if (ok) showToast(isQuarantined ? 'Batch placed in quarantine' : 'Batch released from quarantine', 'info');
+          return ok;
+        },
+
         resetData: () => {
           marketplaceStore.resetToFactorySeeds();
           showToast('Database reset to fresh seeds');

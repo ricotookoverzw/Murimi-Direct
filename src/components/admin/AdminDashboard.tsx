@@ -18,6 +18,9 @@ import {
   CreditCard,
   Lock,
   CheckCircle2,
+  Landmark,
+  Building2,
+  ArrowUpRight,
 } from 'lucide-react';
 import { useMarketplace } from '../../context/MarketplaceContext';
 import { OrderStatus } from '../../types';
@@ -36,11 +39,15 @@ export const AdminDashboard: React.FC = () => {
     formatPrice,
     resetData,
     showToast,
+    allPayouts,
+    disburseSupplierPayout,
   } = useMarketplace();
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'margins' | 'suppliers' | 'orders' | 'inventory' | 'pesepay'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'margins' | 'suppliers' | 'orders' | 'inventory' | 'pesepay' | 'settlements'>('overview');
   const [supplierFilter, setSupplierFilter] = useState<'all' | 'pending' | 'verified' | 'rejected'>('all');
   const [orderStatusFilter, setOrderStatusFilter] = useState<string>('all');
+  const [settlementFilter, setSettlementFilter] = useState<'all' | 'pending_approval' | 'processing' | 'disbursed'>('all');
+  const [disbursementRefInput, setDisbursementRefInput] = useState<{ [payoutId: string]: string }>({});
 
   // Metrics computation
   const totalGMV = orders.reduce((sum, o) => sum + o.totalAmount, 0);
@@ -222,6 +229,22 @@ export const AdminDashboard: React.FC = () => {
             <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded font-bold">
               ZW
             </span>
+          </button>
+          <button
+            onClick={() => setActiveTab('settlements')}
+            className={`pb-3 cursor-pointer flex items-center gap-1.5 ${
+              activeTab === 'settlements'
+                ? 'text-emerald-800 border-b-2 border-emerald-800'
+                : 'text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            <Landmark className="w-3.5 h-3.5" />
+            <span>Bank & Mobile Settlements</span>
+            {allPayouts.filter((p) => p.status === 'pending_approval' || p.status === 'processing').length > 0 && (
+              <span className="text-[10px] bg-amber-500 text-stone-950 px-1.5 py-0.2 rounded-full font-bold">
+                {allPayouts.filter((p) => p.status === 'pending_approval' || p.status === 'processing').length}
+              </span>
+            )}
           </button>
         </div>
 
@@ -762,6 +785,303 @@ export const AdminDashboard: React.FC = () => {
                           </td>
                         </tr>
                       ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 7: SUPPLIER SETTLEMENTS & BANK DISPATCHES */}
+        {activeTab === 'settlements' && (
+          <div className="space-y-6 text-xs">
+            {/* Top Metrics Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white p-4 rounded-xl border border-stone-200 shadow-xs">
+                <span className="text-[11px] font-bold text-amber-800 uppercase tracking-wide block mb-1">
+                  Awaiting Settlement Clearance
+                </span>
+                <div className="text-2xl font-extrabold text-amber-900 tabular-nums">
+                  {formatPrice(
+                    allPayouts
+                      .filter((p) => p.status === 'pending_approval' || p.status === 'processing')
+                      .reduce((sum, p) => sum + p.amount, 0)
+                  )}
+                </div>
+                <span className="text-[10px] text-stone-500 mt-1 block">
+                  {allPayouts.filter((p) => p.status === 'pending_approval' || p.status === 'processing').length} transfer requests pending
+                </span>
+              </div>
+
+              <div className="bg-white p-4 rounded-xl border border-stone-200 shadow-xs">
+                <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wide block mb-1">
+                  Lifetime Disbursed to Farms
+                </span>
+                <div className="text-2xl font-extrabold text-emerald-800 tabular-nums">
+                  {formatPrice(
+                    allPayouts
+                      .filter((p) => p.status === 'disbursed')
+                      .reduce((sum, p) => sum + p.amount, 0)
+                  )}
+                </div>
+                <span className="text-[10px] text-stone-500 mt-1 block">
+                  {allPayouts.filter((p) => p.status === 'disbursed').length} completed disbursements
+                </span>
+              </div>
+
+              <div className="bg-white p-4 rounded-xl border border-stone-200 shadow-xs">
+                <span className="text-[11px] font-bold text-stone-600 uppercase tracking-wide block mb-1">
+                  Commercial Bank Wires
+                </span>
+                <div className="text-2xl font-extrabold text-stone-900 tabular-nums">
+                  {allPayouts.filter((p) => p.methodType === 'bank_transfer').length}
+                </div>
+                <span className="text-[10px] text-stone-500 mt-1 block">
+                  Stanbic, CABS, CBZ, FBC Nostro/RTGS
+                </span>
+              </div>
+
+              <div className="bg-white p-4 rounded-xl border border-stone-200 shadow-xs">
+                <span className="text-[11px] font-bold text-stone-600 uppercase tracking-wide block mb-1">
+                  Mobile Money Transfers
+                </span>
+                <div className="text-2xl font-extrabold text-stone-900 tabular-nums">
+                  {allPayouts.filter((p) => p.methodType === 'mobile_money').length}
+                </div>
+                <span className="text-[10px] text-stone-500 mt-1 block">
+                  EcoCash, InnBucks, OneMoney wallets
+                </span>
+              </div>
+            </div>
+
+            {/* Payouts Table Card */}
+            <div className="bg-white rounded-xl border border-stone-200 shadow-xs overflow-hidden">
+              <div className="p-4 border-b border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-stone-50">
+                <div>
+                  <h3 className="font-bold text-sm text-stone-900 flex items-center gap-2">
+                    <Landmark className="w-4 h-4 text-emerald-800" />
+                    <span>Producer Settlement Queue & Banking Ledger</span>
+                  </h3>
+                  <p className="text-[11px] text-stone-500 mt-0.5">
+                    Execute RTGS wires, ZIPIT batches, and USD Nostro foreign currency settlements for verified farmers.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5 bg-stone-200/60 p-1 rounded-lg self-start sm:self-auto text-xs">
+                  {(['all', 'pending_approval', 'processing', 'disbursed'] as const).map((filter) => (
+                    <button
+                      key={filter}
+                      onClick={() => setSettlementFilter(filter)}
+                      className={`px-2.5 py-1 rounded font-bold cursor-pointer transition-colors ${
+                        settlementFilter === filter
+                          ? 'bg-white text-stone-900 shadow-2xs'
+                          : 'text-stone-600 hover:text-stone-900'
+                      }`}
+                    >
+                      {filter === 'all'
+                        ? 'All'
+                        : filter === 'pending_approval'
+                        ? 'Pending'
+                        : filter === 'processing'
+                        ? 'Clearing'
+                        : 'Disbursed'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead className="bg-stone-50 border-b border-stone-200 text-stone-500 uppercase text-[10px] tracking-wider font-bold">
+                    <tr>
+                      <th className="py-2.5 px-4">Payout ID</th>
+                      <th className="py-2.5 px-4">Farm / Producer</th>
+                      <th className="py-2.5 px-4">Settlement Channel</th>
+                      <th className="py-2.5 px-4">Registered Account Details</th>
+                      <th className="py-2.5 px-4">Amount</th>
+                      <th className="py-2.5 px-4">Status</th>
+                      <th className="py-2.5 px-4 text-right">Disbursement Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {allPayouts
+                      .filter((p) => settlementFilter === 'all' || p.status === settlementFilter)
+                      .length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="py-12 text-center text-stone-400">
+                          <Building2 className="w-8 h-8 mx-auto mb-2 text-stone-300" />
+                          <p className="font-semibold text-stone-700">No Settlement Requests In This Filter</p>
+                          <p className="text-[11px] mt-0.5">
+                            Farmers request withdrawals from their Supplier Portal when fulfilling harvest orders.
+                          </p>
+                        </td>
+                      </tr>
+                    ) : (
+                      allPayouts
+                        .filter((p) => settlementFilter === 'all' || p.status === settlementFilter)
+                        .map((po) => {
+                          const supp = suppliers.find((s) => s.id === po.supplierId);
+                          const isDisbursed = po.status === 'disbursed';
+                          const defaultRef =
+                            po.methodType === 'bank_transfer'
+                              ? `RTGS-ZW-${po.id.replace('PO-', '')}-${Math.floor(1000 + Math.random() * 9000)}`
+                              : `ECOCASH-${po.id.replace('PO-', '')}`;
+                          const currentRef = disbursementRefInput[po.id] ?? defaultRef;
+
+                          return (
+                            <tr key={po.id} className="hover:bg-stone-50/70">
+                              <td className="py-3 px-4 font-mono font-bold text-stone-900">
+                                <div>{po.id}</div>
+                                <div className="text-[10px] font-normal text-stone-400">
+                                  {new Date(po.requestedAt).toLocaleDateString('en-GB', {
+                                    day: '2-digit',
+                                    month: 'short',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })}
+                                </div>
+                              </td>
+
+                              <td className="py-3 px-4">
+                                <span className="font-bold text-stone-900 block">{supp?.businessName || po.supplierId}</span>
+                                <span className="text-[11px] text-stone-500">
+                                  {supp?.contactPerson} · {supp?.location}
+                                </span>
+                              </td>
+
+                              <td className="py-3 px-4">
+                                <span
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold ${
+                                    po.methodType === 'bank_transfer'
+                                      ? 'bg-blue-100 text-blue-900'
+                                      : 'bg-emerald-100 text-emerald-900'
+                                  }`}
+                                >
+                                  {po.methodType === 'bank_transfer' ? (
+                                    <>
+                                      <Landmark className="w-3 h-3" />
+                                      <span>Commercial Bank</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Smartphone className="w-3 h-3" />
+                                      <span>Mobile Wallet</span>
+                                    </>
+                                  )}
+                                </span>
+                              </td>
+
+                              <td className="py-3 px-4 max-w-xs">
+                                {po.bankDetails ? (
+                                  <div className="space-y-0.5">
+                                    <div className="font-bold text-stone-900 flex items-center gap-1.5">
+                                      <span>{po.bankDetails.bankName}</span>
+                                      <span className="text-[10px] bg-stone-100 px-1 py-0.2 rounded font-semibold text-stone-700">
+                                        {po.bankDetails.accountType}
+                                      </span>
+                                    </div>
+                                    <div className="font-mono text-stone-700 text-xs font-semibold">
+                                      Acc: {po.bankDetails.accountNumber}
+                                    </div>
+                                    <div className="text-[11px] text-stone-500">
+                                      {po.bankDetails.accountName} · {po.bankDetails.branchName} (Code: {po.bankDetails.branchCode})
+                                    </div>
+                                    {po.bankDetails.swiftCode && (
+                                      <div className="text-[10px] text-stone-400 font-mono">
+                                        SWIFT: {po.bankDetails.swiftCode}
+                                      </div>
+                                    )}
+                                  </div>
+                                ) : po.mobileDetails ? (
+                                  <div className="space-y-0.5">
+                                    <div className="font-bold text-stone-900 flex items-center gap-1.5">
+                                      <span>{po.mobileDetails.provider}</span>
+                                      <span className="text-[10px] bg-stone-100 px-1 py-0.2 rounded font-semibold text-stone-700">
+                                        {po.mobileDetails.accountType}
+                                      </span>
+                                    </div>
+                                    <div className="font-mono text-stone-700 text-xs font-semibold">
+                                      {po.mobileDetails.phoneNumberOrCode}
+                                    </div>
+                                    <div className="text-[11px] text-stone-500">
+                                      {po.mobileDetails.accountName}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <span className="text-stone-700">{po.destinationSummary || po.destinationLabel}</span>
+                                )}
+                              </td>
+
+                              <td className="py-3 px-4 font-extrabold text-stone-900 tabular-nums">
+                                {formatPrice(po.amount)}
+                                <span className="block text-[10px] font-normal text-stone-400">
+                                  {po.currency} Settlement
+                                </span>
+                              </td>
+
+                              <td className="py-3 px-4">
+                                <span
+                                  className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                    po.status === 'disbursed'
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : po.status === 'processing'
+                                      ? 'bg-blue-100 text-blue-800'
+                                      : po.status === 'failed' || (po.status as string) === 'rejected'
+                                      ? 'bg-rose-100 text-rose-800'
+                                      : 'bg-amber-100 text-amber-800'
+                                  }`}
+                                >
+                                  {po.status === 'disbursed'
+                                    ? 'Disbursed / Settled'
+                                    : po.status === 'processing'
+                                    ? 'In Clearing'
+                                    : po.status === 'failed' || (po.status as string) === 'rejected'
+                                    ? 'Rejected'
+                                    : 'Pending Wire'}
+                                </span>
+                              </td>
+
+                              <td className="py-3 px-4 text-right">
+                                {isDisbursed ? (
+                                  <div className="text-right">
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800">
+                                      <CheckCircle2 className="w-3.5 h-3.5" />
+                                      <span>Disbursed</span>
+                                    </span>
+                                    <span className="block font-mono text-[10px] text-stone-500">
+                                      Ref: {po.adminDisbursementReference}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div className="flex flex-col sm:flex-row items-end sm:items-center justify-end gap-2">
+                                    <input
+                                      type="text"
+                                      value={currentRef}
+                                      onChange={(e) =>
+                                        setDisbursementRefInput((prev) => ({
+                                          ...prev,
+                                          [po.id]: e.target.value,
+                                        }))
+                                      }
+                                      placeholder="Bank wire clearing code..."
+                                      className="px-2 py-1 text-[11px] font-mono border border-stone-200 rounded bg-white w-36 focus:outline-none"
+                                    />
+                                    <button
+                                      onClick={() => {
+                                        disburseSupplierPayout(po.id, currentRef);
+                                        showToast(`Settlement ${po.id} marked as disbursed via ${po.methodType === 'bank_transfer' ? 'RTGS/Nostro' : 'Mobile'}`);
+                                      }}
+                                      className="px-3 py-1 bg-emerald-800 hover:bg-emerald-900 text-white rounded text-[11px] font-bold cursor-pointer shadow-2xs whitespace-nowrap"
+                                    >
+                                      Approve & Disburse
+                                    </button>
+                                  </div>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })
                     )}
                   </tbody>
                 </table>

@@ -260,7 +260,7 @@ export const Header: React.FC = () => {
           </div>
         </button>
 
-        {/* Zone 2: 4-5 Clean single-line text navigation links */}
+        {/* Zone 2: Clean single-line text navigation links */}
         <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-stone-700">
           <button
             onClick={() => {
@@ -274,19 +274,6 @@ export const Header: React.FC = () => {
             }`}
           >
             Marketplace
-          </button>
-          <button
-            onClick={() => {
-              if (currentRole !== 'customer') setCurrentRole('customer');
-              setActiveTab('suppliers');
-            }}
-            className={`hover:text-emerald-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              activeTab === 'suppliers'
-                ? 'text-emerald-800 font-semibold border-b-2 border-emerald-800 pb-0.5'
-                : ''
-            }`}
-          >
-            Farmers & Producers
           </button>
           <button
             onClick={() => {

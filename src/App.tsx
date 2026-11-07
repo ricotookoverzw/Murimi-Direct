@@ -8,7 +8,6 @@ import { MarketplaceProvider, useMarketplace } from './context/MarketplaceContex
 import { Header } from './components/common/Header';
 import { Footer } from './components/common/Footer';
 import { MarketplaceView } from './components/customer/MarketplaceView';
-import { FarmDirectory } from './components/customer/FarmDirectory';
 import { SeasonalBoxesSection } from './components/customer/SeasonalBoxesSection';
 import { CartDrawer } from './components/customer/CartDrawer';
 import { CheckoutModal } from './components/customer/CheckoutModal';
@@ -25,14 +24,6 @@ const MainLayout: React.FC = () => {
   const { currentRole, activeTab, setActiveTab, toasts } = useMarketplace();
   const [selectedFarmFilter, setSelectedFarmFilter] = useState<string | null>(null);
 
-  const handleSelectFarmFilter = (supplierId: string) => {
-    setSelectedFarmFilter(supplierId);
-    setActiveTab('shop');
-    // Scroll to products
-    const el = document.getElementById('marketplace-products');
-    if (el) el.scrollIntoView({ behavior: 'smooth' });
-  };
-
   return (
     <div className="min-h-screen flex flex-col bg-stone-50 text-stone-900">
       <Header />
@@ -45,14 +36,6 @@ const MainLayout: React.FC = () => {
           <AdminDashboard />
         ) : currentRole === 'supplier' ? (
           <SupplierPortal />
-        ) : activeTab === 'suppliers' ? (
-          <>
-            <FarmDirectory onSelectSupplierFilter={handleSelectFarmFilter} />
-            <MarketplaceView
-              supplierFilterId={selectedFarmFilter}
-              onClearSupplierFilter={() => setSelectedFarmFilter(null)}
-            />
-          </>
         ) : activeTab === 'boxes' ? (
           <>
             <SeasonalBoxesSection />
@@ -67,7 +50,6 @@ const MainLayout: React.FC = () => {
               supplierFilterId={selectedFarmFilter}
               onClearSupplierFilter={() => setSelectedFarmFilter(null)}
             />
-            <FarmDirectory onSelectSupplierFilter={handleSelectFarmFilter} />
             <SeasonalBoxesSection />
           </>
         )}
