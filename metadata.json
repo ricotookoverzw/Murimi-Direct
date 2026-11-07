@@ -1,0 +1,6 @@
+{
+  "name": "MurimiDirect - Farm to Consumer Grocery Marketplace",
+  "description": "Direct farm-to-table grocery marketplace in Harare connecting consumers directly with local farmers, agricultural producers, butcheries and food suppliers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
